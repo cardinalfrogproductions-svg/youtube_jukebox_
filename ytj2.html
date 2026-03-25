@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>YouTube Queue & Credits</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; padding: 20px; background: #1a1a1a; color: #eee; text-align: center;}
+        .container { max-width: 800px; margin: auto; background: #2d2d2d; padding: 25px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        input { width: 80%; padding: 10px; margin: 10px 0; border: 1px solid #444; background: #1a1a1a; color: white; border-radius: 4px; }
+        button { padding: 12px 20px; cursor: pointer; border: none; border-radius: 4px; color: white; font-weight: bold; margin: 5px; transition: 0.3s; }
+        .btn-add { background: #28a745; }
+        .btn-play-all { background: #ff0000; }
+        .btn-end { background: #555; width: 100%; margin-top: 20px; }
+        
+        #player-container { margin-top: 20px; display: none; background: #000; border-radius: 8px; overflow: hidden; position: relative; padding-bottom: 56.25%; height: 0; }
+        #player-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+        #videoList { margin-top: 15px; background: #1a1a1a; border-radius: 4px; padding: 10px; text-align: left;}
+        .list-item { padding: 8px; border-bottom: 1px solid #333; font-size: 0.9rem; }
+
+        #credits-screen {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: black; color: white; z-index: 1000; overflow: hidden;
+        }
+        .scroll-container { position: absolute; width: 100%; bottom: -100%; animation: scrollUp 20s linear forwards; }
+        @keyframes scrollUp { 0% { bottom: -100%; } 100% { bottom: 120%; } }
+        .credit-item { font-size: 3rem; margin: 40px 0; font-weight: bold; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Projector Video Queue</h2>
+    <input type="text" id="userName" placeholder="Submitted By (Name)">
+    <input type="text" id="videoUrl" placeholder="Paste YouTube Link Here">
+    <br>
+    <button class="btn-add" onclick="addVideo()">Add to Queue</button>
+    <button class="btn-play-all" onclick="startPlaylist()">Start Projector Mode</button>
+
+    <div id="player-container">
+        <div id="main-player"></div>
+    </div>
+
+    <h3>Upcoming List</h3>
+    <div id="videoList"></div>
+    <button class="btn-end" onclick="showCredits()">ROLL CREDITS</button>
+</div>
+
+<div id="credits-screen">
+    <div class="scroll-container" id="credits-content"></div>
+</div>
+
+<script>
+    var tag = document.createElement('script');
+    tag.src = "https://www.youtube.com/iframe_api";
+    var firstScriptTag = document.getElementsByTagName('script')[0];
+    firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+    let entries = JSON.parse(localStorage.getItem('videoQueue')) || [];
+    let player;
+    let currentIndex = 0;
+
+    function extractVideoId(url) {
+        const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
+        const match = url.match(regExp);
+        return (match && match[2].length === 11) ? match[2] : null;
+    }
+
+    function updateDisplay() {
+        const listDiv = document.getElementById('videoList');
+        listDiv.innerHTML = entries.length ? '' : 'Queue is empty...';
+        entries.forEach((item) => {
+            listDiv.innerHTML += `<div class="list-item">📺 <b>${item.name}</b>: ${item.url}</div>`;
+        });
+        localStorage.setItem('videoQueue', JSON.stringify(entries));
+    }
+
+    function addVideo() {
+        const name = document.getElementById('userName').value;
+        const url = document.getElementById('videoUrl').value;
+        const vidId = extractVideoId(url);
+        if(name && vidId) {
+            entries.push({ name, url, id: vidId });
+            document.getElementById('userName').value = '';
+            document.getElementById('videoUrl').value = '';
+            updateDisplay();
+        } else {
+            alert("Please enter a name and a valid YouTube link!");
+        }
+    }
+
+    function startPlaylist() {
+        if (entries.length === 0) return alert("Add some videos first!");
+        currentIndex = 0;
+        document.getElementById('player-container').style.display = 'block';
+        loadVideo(entries[currentIndex].id);
+    }
+
+    function loadVideo(videoId) {
+        if (player) {
+            player.loadVideoById({videoId: videoId});
+        } else {
+            player = new YT.Player('main-player', {
+                videoId: videoId,
+                playerVars: { 
+                    'autoplay': 1, 
+                    'mute': 1, // FIX 2: Muting ensures autoplay works in all browsers
+                    'rel': 0 
+                },
+                events: { 'onStateChange': onPlayerStateChange }
+            });
+        }
+    }
+
+    function onPlayerStateChange(event) {
+        if (event.data === YT.PlayerState.ENDED) {
+            currentIndex++;
+            if (currentIndex < entries.length) {
+                loadVideo(entries[currentIndex].id);
+            } else {
+                alert("Playlist Finished!");
+            }
+        }
+    }
+
+    function showCredits() {
+        const screen = document.getElementById('credits-screen');
+        const content = document.getElementById('credits-content');
+        content.innerHTML = '<h2 style="color: #ff0000; font-size: 1.5rem;">SPECIAL THANKS TO</h2>';
+        entries.forEach(item => {
+            const div = document.createElement('div');
+            div.className = 'credit-item';
+            div.innerText = item.name;
+            content.appendChild(div);
+        });
+        screen.style.display = 'block';
+    }
+
+    updateDisplay();
+</script>
+</body>
+</html>
